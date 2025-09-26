@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>磁悬浮原理演示</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background: #ffffff; /* 改为白色背景 */
+            font-family: 'Microsoft YaHei', sans-serif;
+            color: #333; /* 文字颜色改为深色 */
+        }
+        
+        #controls {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255,255,255,0.9); /* 改为白色半透明 */
+            padding: 15px;
+            border-radius: 10px;
+            z-index: 10;
+            width: 320px;
+            backdrop-filter: blur(5px);
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid #ddd; /* 添加边框 */
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1); /* 添加阴影 */
+        }
+        
+        #info {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.9); /* 改为白色半透明 */
+            padding: 15px;
+            border-radius: 10px;
+            max-width: 400px;
+            z-index: 10;
+            backdrop-filter: blur(5px);
+            max-height: 80vh;
+            overflow-y: auto;
+            transition: all 0.3s ease;
+            border: 1px solid #ddd; /* 添加边框 */
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        #info.collapsed {
+            height: 60px;
+            overflow: hidden;
+        }
+        
+        #info-content {
+            transition: opacity 0.3s ease;
+        }
+        
+        #info.collapsed #info-content {
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .control-group {
+            margin-bottom: 10px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #333; /* 改为深色 */
+        }
+        
+        input[type="range"] {
+            width: 100%;
+        }
+        
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 5px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        
+        .value {
+            color: #0066cc; /* 改为蓝色 */
+            font-weight: bold;
+        }
+        
+        #magnetPositionValue {
+            color: #e65100; /* 改为橙色 */
+        }
+        
+        .current-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        
+        h3 {
+            margin-top: 0;
+            color: #2e7d32; /* 改为深绿色 */
+        }
+        
+        .status {
+            font-size: 12px;
+            margin-top: 5px;
+            color: #666; /* 改为深灰色 */
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.95); /* 改为白色半透明 */
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 100;
+            border: 1px solid #ddd;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            color: #333; /* 改为深色 */
+        }
+        
+        #performance {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.9); /* 改为白色半透明 */
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            z-index: 10;
+            backdrop-filter: blur(5px);
+            display: none;
+            border: 1px solid #ddd;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            color: #333; /* 改为深色 */
+        }
+        
+        .performance-value {
+            color: #2e7d32; /* 改为深绿色 */
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 1200px) {
+            #controls, #info {
+                width: 280px;
+                max-width: 280px;
+            }
+        }
+        
+        @media (max-width: 900px) {
+            #controls, #info {
+                position: relative;
+                width: calc(100% - 40px);
+                max-width: none;
+                margin: 10px 20px;
+                top: auto;
+                left: auto;
+                right: auto;
+                bottom: auto;
+            }
+            
+            #controls {
+                margin-bottom: 10px;
+            }
+            
+            #info {
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <h3>加载中...</h3>
+        <p>正在初始化3D场景，请稍候</p>
+        <div id="progressBar" style="width: 200px; height: 10px; background: #eee; margin: 10px auto; border-radius: 5px;">
+            <div id="progress" style="width: 0%; height: 100%; background: #4CAF50; border-radius: 5px; transition: width 0.3s;"></div>
+        </div>
+    </div>
+
+    <div id="performance">
+        <div>FPS: <span class="performance-value" id="fps">0</span></div>
+        <div>对象数量: <span class="performance-value" id="objectCount">0</span></div>
+        <div>磁场线: <span class="performance-value" id="fieldLineCount">0</span></div>
+    </div>
+
+    <div id="controls">
+        <h3>磁悬浮演示控制</h3>
+        <div class="control-group">
+            <label>条形磁铁位置: <span class="value" id="magnetPositionValue">0.0</span></label>
+            <input type="range" id="magnetPositionSlider" min="-5.0" max="5.0" step="0.1" value="0.0">
+        </div>
+        <div class="control-group">
+            <label>磁感线密度: <span class="value" id="densityValue">20</span></label>
+            <input type="range" id="densitySlider" min="5" max="40" step="5" value="20">
+        </div>
+        
+        <div class="control-group">
+            <label>S极上线圈感应电流: <span class="value" id="coil1CurrentValue">0.0</span> A</label>
+            <div class="current-indicator" id="coil1CurrentIndicator" style="background-color: #00ff00;"></div>
+            <div class="status" id="coil1Status">静止</div>
+        </div>
+        <div class="control-group">
+            <label>S极下线圈感应电流: <span class="value" id="coil2CurrentValue">0.0</span> A</label>
+            <div class="current-indicator" id="coil2CurrentIndicator" style="background-color: #00ff00;"></div>
+            <div class="status" id="coil2Status">静止</div>
+        </div>
+        
+        <div class="control-group">
+            <label>N极上线圈感应电流: <span class="value" id="coil3CurrentValue">0.0</span> A</label>
+            <div class="current-indicator" id="coil3CurrentIndicator" style="background-color: #00ff00;"></div>
+            <div class="status" id="coil3Status">静止</div>
+        </div>
+        <div class="control-group">
+            <label>N极下线圈感应电流: <span class="value" id="coil4CurrentValue">0.0</span> A</label>
+            <div class="current-indicator" id="coil4CurrentIndicator" style="background-color: #00ff00;"></div>
+            <div class="status" id="coil4Status">静止</div>
+        </div>
+        
+        <div class="control-group">
+            <button id="toggleField">切换磁感线显示</button>
+            <button id="toggleInducedField">切换感应磁场</button>
+            <button id="resetView">重置视角</button>
+            <button id="performanceMode">性能模式</button>
+            <button id="togglePerformance">显示性能</button>
+        </div>
+    </div>
+
+    <div id="info">
+        <h3>模型说明</h3>
+        <div id="info-content">
+            <p>• <span style="color: #ff6600">橙色环形</span>：S极附近闭合线圈（静止状态）</p>
+            <p>• <span style="color: #ffcc00">黄色环形</span>：N极附近闭合线圈（静止状态）</p>
+            <p>• <span style="color: #008000">绿色线条</span>：条形磁铁的磁感线</p>
+            <p>• <span style="color: #0088ff">蓝色</span>/<span style="color: #9900cc">紫色</span>线条：S极线圈感应电流产生的磁场</p>
+            <p>• <span style="color: #ff9900">橙色</span>/<span style="color: #ffcc00">金色</span>线条：N极线圈感应电流产生的磁场</p>
+            <p>• <span style="color: #ff0000">红</span>/<span style="color: #0000ff">蓝</span>条形磁铁：N极(红)和S极(蓝)</p>
+            <p>• 移动磁铁时，线圈中会产生感应电流</p>
+        </div>
+        <div style="margin-top: 15px; padding-top: 10px; border-top: 1px solid #ddd;">
+            <button id="toggleInfo" style="background: #666; font-size: 12px; padding: 5px 10px;">折叠说明</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.132.2/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // 主程序
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffffff); // 改为白色背景
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+        camera.position.set(3, 3, 5);
+
+        const renderer = new THREE.WebGLRenderer({antialias: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableZoom = true;
+        controls.enablePan = true;
+
+        // 光照设置 - 增加亮度以适应白色背景
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.8); // 增加环境光强度
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0); // 增加直射光强度
+        directionalLight.position.set(5, 5, 5);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 1024;
+        directionalLight.shadow.mapSize.height = 1024;
+        scene.add(directionalLight);
+
+        // 参数
+        let params = {
+            density: 20,
+            showField: true,
+            showInducedField: true,
+            magnetPosition: 0.0,
+            lastMagnetPosition: 0.0,
+            coil1Current: 0.0, // S极上线圈
+            coil2Current: 0.0, // S极下线圈
+            coil3Current: 0.0, // N极上线圈
+            coil4Current: 0.0, // N极下线圈
+            time: 0,
+            performanceMode: false,
+            fieldUpdatePending: false,
+            fieldUpdateTimeout: null,
+            fieldLinesNeedUpdate: false,
+            infoCollapsed: false
+        };
+
+        // 场景对象
+        let sTopCoil, sBottomCoil, nTopCoil, nBottomCoil, fieldGroup, inducedFieldGroup, barMagnet, axesHelper;
+
+        // 性能监控
+        let frameCount = 0;
+        let lastTime = performance.now();
+        let fps = 0;
+
+        // 更新加载进度
+        function updateProgress(percent) {
+            document.getElementById('progress').style.width = percent + '%';
+        }
+
+        // 创建闭合环形线圈
+        function createClosedCoil(radius, thickness, position, color = 0xff6600) {
+            const group = new THREE.Group();
+            
+            const geometry = new THREE.TorusGeometry(radius, thickness, 8, 32);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: color, 
+                shininess: 50,
+                specular: 0x222222 // 增加高光强度
+            });
+            const coil = new THREE.Mesh(geometry, material);
+            coil.rotation.z = Math.PI/2; // 与X轴相切
+            coil.castShadow = !params.performanceMode;
+            coil.receiveShadow = !params.performanceMode;
+            group.add(coil);
+            
+            group.position.copy(position);
+            return group;
+        }
+
+        // 创建磁极标签
+        function createPoleLabel(text, position, color) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 64;
+            canvas.height = 64;
+            
+            context.fillStyle = color;
+            context.font = 'bold 32px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(text, 32, 32);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.MeshBasicMaterial({ 
+                map: texture, 
+                transparent: true,
+                alphaTest: 0.1
+            });
+            const geometry = new THREE.PlaneGeometry(0.6, 0.6);
+            const label = new THREE.Mesh(geometry, material);
+            label.position.copy(position);
+            return label;
+        }
+
+        // 创建条形磁铁
+        function createBarMagnet(positionX = params.magnetPosition) {
+            const group = new THREE.Group();
+            
+            const geometry = new THREE.BoxGeometry(0.4, 0.4, 0.8);
+            
+            const nMaterial = new THREE.MeshPhongMaterial({ color: 0xff0000, shininess: 50, specular: 0x222222 });
+            const nHalf = new THREE.Mesh(geometry, nMaterial);
+            nHalf.position.z = -0.2;
+            nHalf.castShadow = !params.performanceMode;
+            nHalf.receiveShadow = !params.performanceMode;
+            group.add(nHalf);
+            
+            const sMaterial = new THREE.MeshPhongMaterial({ color: 0x0000ff, shininess: 50, specular: 0x222222 });
+            const sHalf = new THREE.Mesh(geometry, sMaterial);
+            sHalf.position.z = 0.2;
+            sHalf.castShadow = !params.performanceMode;
+            sHalf.receiveShadow = !params.performanceMode;
+            group.add(sHalf);
+            
+            const nLabel = createPoleLabel('N', new THREE.Vector3(0, 0, -0.25), '#000000'); // 改为黑色文字
+            const sLabel = createPoleLabel('S', new THREE.Vector3(0, 0, 0.25), '#000000'); // 改为黑色文字
+            group.add(nLabel, sLabel);
+            
+            group.position.set(positionX, 0, -1.0);
+            
+            return group;
+        }
+
+        // 创建箭头
+        function createArrow(start, end, color, thickness = 0.02) {
+            const direction = end.clone().sub(start);
+            const length = direction.length();
+            const normalized = direction.normalize();
+            
+            const geometry = new THREE.CylinderGeometry(thickness, thickness, length, 6);
+            const material = new THREE.MeshBasicMaterial({ color: color });
+            const arrow = new THREE.Mesh(geometry, material);
+            
+            arrow.position.copy(start).add(end).multiplyScalar(0.5);
+            arrow.lookAt(end);
+            arrow.rotateX(Math.PI / 2);
+            
+            const headGeometry = new THREE.ConeGeometry(thickness * 3, length * 0.2, 6);
+            const head = new THREE.Mesh(headGeometry, material);
+            head.position.copy(end);
+            head.lookAt(start);
+            head.rotateX(Math.PI / 2);
+            
+            const group = new THREE.Group();
+            group.add(arrow, head);
+            return group;
+        }
+
+        // 计算条形磁铁的磁场
+        function calculateMagneticField(x, y, z) {
+            const magnetPos = new THREE.Vector3(params.magnetPosition, 0, -1.0);
+            const magneticMoment = new THREE.Vector3(0, 0, -1);
+            
+            const r = new THREE.Vector3(x - magnetPos.x, y - magnetPos.y, z - magnetPos.z);
+            const rLength = r.length();
+            
+            if (rLength < 0.001) {
+                return new THREE.Vector3(0, 0, 0);
+            }
+            
+            const rNormalized = r.clone().normalize();
+            const mDotR = magneticMoment.dot(rNormalized);
+            
+            const Bx = (3 * mDotR * rNormalized.x - magneticMoment.x) / Math.pow(rLength, 3);
+            const By = (3 * mDotR * rNormalized.y - magneticMoment.y) / Math.pow(rLength, 3);
+            const Bz = (3 * mDotR * rNormalized.z - magneticMoment.z) / Math.pow(rLength, 3);
+            
+            const scale = 0.5;
+            return new THREE.Vector3(Bx * scale, By * scale, Bz * scale);
+        }
+
+        // 计算线圈产生的磁场
+        function calculateCoilMagneticField(x, y, z, coilPosition, current, isNCoil = false) {
+            // 线圈位置和半径
+            const coilRadius = 0.5;
+            // N极线圈位置调整，使其更靠近N极
+            const coilZ = isNCoil ? -1.4 : -0.6;
+            const coilPos = new THREE.Vector3(coilPosition, 0, coilZ);
+            
+            // 计算从线圈中心到场点的向量
+            const r = new THREE.Vector3(x - coilPos.x, y - coilPos.y, z - coilPos.z);
+            const rLength = r.length();
+            
+            if (rLength < 0.001) {
+                return new THREE.Vector3(0, 0, 0);
+            }
+            
+            // 简化模型：线圈磁场垂直于线圈平面
+            const distanceToPlane = Math.abs(x - coilPos.x);
+            const distanceInPlane = Math.sqrt((y - coilPos.y)**2 + (z - coilPos.z)**2);
+            
+            // 磁场强度与电流成正比，与距离成反比
+            const fieldStrength = current * 0.1 / (distanceToPlane + distanceInPlane + 0.1);
+            
+            // 磁场方向：根据右手定则，电流方向决定磁场方向
+            let Bx = fieldStrength;
+            
+            // 根据线圈位置调整方向
+            if (coilPosition > 0) {
+                // 右侧线圈
+                Bx *= -1;
+            }
+            
+            return new THREE.Vector3(Bx, 0, 0);
+        }
+
+        // 创建磁感线
+        function createMagneticFieldLines() {
+            if (fieldGroup) {
+                scene.remove(fieldGroup);
+                fieldGroup.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            
+            fieldGroup = new THREE.Group();
+            const lineMaterial = new THREE.LineBasicMaterial({ color: 0x008000 }); // 改为深绿色
+            
+            const numLines = params.performanceMode ? Math.floor(params.density / 2) : params.density;
+            const magnetPos = new THREE.Vector3(params.magnetPosition, 0, -1.0);
+            const magnetLength = 0.8;
+            
+            const nPolePos = new THREE.Vector3(magnetPos.x, magnetPos.y, magnetPos.z - magnetLength/2);
+            const sPolePos = new THREE.Vector3(magnetPos.x, magnetPos.y, magnetPos.z + magnetLength/2);
+            
+            for (let i = 0; i < numLines; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 0.2 * Math.sqrt(Math.random());
+                
+                // 从N极发射的磁感线
+                const startX = nPolePos.x + radius * Math.cos(angle);
+                const startY = nPolePos.y + radius * Math.sin(angle);
+                const startZ = nPolePos.z;
+                
+                const points = [];
+                let pos = new THREE.Vector3(startX, startY, startZ);
+                points.push(pos.clone());
+                
+                // N极发射的磁感线长度
+                const maxSteps = params.performanceMode ? 150 : 180;
+                for (let j = 0; j < maxSteps; j++) {
+                    const B = calculateMagneticField(pos.x, pos.y, pos.z);
+                    if (B.length() < 1e-10) break;
+                    
+                    const stepSize = 0.03;
+                    pos.add(B.normalize().multiplyScalar(stepSize));
+                    points.push(pos.clone());
+                    
+                    if (Math.abs(pos.x - magnetPos.x) > 8 || 
+                        Math.abs(pos.y - magnetPos.y) > 8 || 
+                        Math.abs(pos.z - magnetPos.z) > 8) {
+                        break;
+                    }
+                }
+                
+                if (!params.performanceMode) {
+                    // 从S极进入的磁感线（与N极发射的长度相同）
+                    pos = new THREE.Vector3(startX, startY, startZ);
+                    const reversePoints = [];
+                    // 使用与N极相同的步数
+                    for (let j = 0; j < maxSteps; j++) {
+                        const B = calculateMagneticField(pos.x, pos.y, pos.z);
+                        if (B.length() < 1e-10) break;
+                        
+                        const stepSize = -0.03;
+                        pos.add(B.normalize().multiplyScalar(stepSize));
+                        reversePoints.push(pos.clone());
+                        
+                        if (Math.abs(pos.x - magnetPos.x) > 8 || 
+                            Math.abs(pos.y - magnetPos.y) > 8 || 
+                            Math.abs(pos.z - magnetPos.z) > 8) {
+                            break;
+                        }
+                    }
+                    
+                    points.unshift(...reversePoints.reverse());
+                }
+                
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const line = new THREE.Line(geometry, lineMaterial);
+                fieldGroup.add(line);
+                
+                if (!params.performanceMode) {
+                    for (let k = 5; k < points.length - 1; k += 10) {
+                        const start = points[k];
+                        const end = points[k + 1];
+                        
+                        const arrowLength = 0.1;
+                        const direction = new THREE.Vector3().subVectors(end, start).normalize();
+                        const arrowEnd = start.clone().add(direction.multiplyScalar(arrowLength));
+                        
+                        const arrow = createArrow(start, arrowEnd, 0x008000, 0.01); // 改为深绿色
+                        fieldGroup.add(arrow);
+                    }
+                }
+            }
+            
+            if (params.showField) scene.add(fieldGroup);
+            updatePerformanceStats();
+        }
+
+        // 创建感应电流产生的磁场线
+        function createInducedMagneticFieldLines() {
+            if (inducedFieldGroup) {
+                scene.remove(inducedFieldGroup);
+                inducedFieldGroup.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            
+            inducedFieldGroup = new THREE.Group();
+            
+            // 为S极线圈使用蓝色和紫色
+            createCoilFieldLines(0.5, params.coil1Current, inducedFieldGroup, 0x0088ff, false); // S极上线圈 - 蓝色
+            createCoilFieldLines(-0.5, params.coil2Current, inducedFieldGroup, 0x9900cc, false); // S极下线圈 - 紫色
+            
+            // 为N极线圈使用橙色和金色
+            createCoilFieldLines(0.5, params.coil3Current, inducedFieldGroup, 0xff9900, true); // N极上线圈 - 橙色
+            createCoilFieldLines(-0.5, params.coil4Current, inducedFieldGroup, 0xffcc00, true); // N极下线圈 - 金色
+            
+            if (params.showInducedField) scene.add(inducedFieldGroup);
+            updatePerformanceStats();
+        }
+
+        // 为单个线圈创建磁场线
+        function createCoilFieldLines(coilPosition, current, group, color, isNCoil) {
+            if (Math.abs(current) < 0.01) return;
+            
+            // 根据线圈类型调整位置
+            const coilZ = isNCoil ? -1.4 : -0.6;
+            const coilPos = new THREE.Vector3(coilPosition, 0, coilZ);
+            
+            const numLines = params.performanceMode ? 
+                Math.floor(Math.abs(current) * 5) : 
+                Math.floor(Math.abs(current) * 8);
+            
+            const lineMaterial = new THREE.LineBasicMaterial({ color: color });
+            
+            for (let i = 0; i < numLines; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 0.5 + Math.random() * 0.5;
+                
+                const startX = coilPos.x;
+                const startY = coilPos.y + radius * Math.cos(angle);
+                const startZ = coilPos.z + radius * Math.sin(angle);
+                
+                const points = [];
+                let pos = new THREE.Vector3(startX, startY, startZ);
+                points.push(pos.clone());
+                
+                const maxSteps = params.performanceMode ? 50 : 80;
+                for (let j = 0; j < maxSteps; j++) {
+                    const B = calculateCoilMagneticField(pos.x, pos.y, pos.z, coilPosition, current, isNCoil);
+                    if (B.length() < 1e-10) break;
+                    
+                    const stepSize = 0.05 * (current > 0 ? 1 : -1);
+                    pos.add(B.normalize().multiplyScalar(stepSize));
+                    points.push(pos.clone());
+                    
+                    if (Math.abs(pos.x - coilPos.x) > 3 || 
+                        Math.abs(pos.y - coilPos.y) > 3 || 
+                        Math.abs(pos.z - coilPos.z) > 3) {
+                        break;
+                    }
+                }
+                
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const line = new THREE.Line(geometry, lineMaterial);
+                group.add(line);
+                
+                if (!params.performanceMode && points.length > 5) {
+                    const start = points[2];
+                    const end = points[3];
+                    
+                    const arrowLength = 0.1;
+                    const direction = new THREE.Vector3().subVectors(end, start).normalize();
+                    const arrowEnd = start.clone().add(direction.multiplyScalar(arrowLength));
+                    
+                    const arrow = createArrow(start, arrowEnd, color, 0.01);
+                    group.add(arrow);
+                }
+            }
+        }
+
+        // 更新线圈和磁铁
+        function updateCoils() {
+            if (sTopCoil) {
+                scene.remove(sTopCoil);
+                sTopCoil.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            if (sBottomCoil) {
+                scene.remove(sBottomCoil);
+                sBottomCoil.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            if (nTopCoil) {
+                scene.remove(nTopCoil);
+                nTopCoil.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            if (nBottomCoil) {
+                scene.remove(nBottomCoil);
+                nBottomCoil.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            if (barMagnet) {
+                scene.remove(barMagnet);
+                barMagnet.traverse((child) => {
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) child.material.dispose();
+                });
+            }
+            
+            // S极线圈颜色（橙色）
+            const coil1Color = params.coil1Current > 0 ? 0xff3300 : (params.coil1Current < 0 ? 0x00aaff : 0xff6600);
+            const coil2Color = params.coil2Current > 0 ? 0xff3300 : (params.coil2Current < 0 ? 0x00aaff : 0xff6600);
+            
+            // N极上线圈特殊颜色：被感应时变为粉色，静止时为黄色
+            const coil3Color = Math.abs(params.coil3Current) > 0.01 ? 0xff00ff : 0xffff00;
+            
+            // N极下线圈颜色（黄色）
+            const coil4Color = params.coil4Current > 0 ? 0xffaa00 : (params.coil4Current < 0 ? 0x00aaff : 0xffff00);
+            
+            // 计算S极和N极的位置
+            const sPoleZ = -0.6; // S极位置
+            const nPoleZ = -1.4; // N极位置
+            const coilDistanceFromPole = 0.6; // 线圈距离磁极的距离
+            const sCoilZ = sPoleZ + coilDistanceFromPole; // S极附近线圈的Z位置
+            const nCoilZ = nPoleZ - coilDistanceFromPole; // N极附近线圈的Z位置
+            
+            // S极附近上线圈（橙色）
+            sTopCoil = createClosedCoil(0.5, 0.06, new THREE.Vector3(0, 0.5, sCoilZ), coil1Color);
+            // S极附近下线圈（橙色）
+            sBottomCoil = createClosedCoil(0.5, 0.06, new THREE.Vector3(0, -0.5, sCoilZ), coil2Color);
+            
+            // N极附近上线圈（感应时粉色，静止时黄色）
+            nTopCoil = createClosedCoil(0.5, 0.06, new THREE.Vector3(0, 0.5, nCoilZ), coil3Color);
+            // N极附近下线圈（黄色）
+            nBottomCoil = createClosedCoil(0.5, 0.06, new THREE.Vector3(0, -0.5, nCoilZ), coil4Color);
+            
+            barMagnet = createBarMagnet(params.magnetPosition);
+            
+            scene.add(sTopCoil, sBottomCoil, nTopCoil, nBottomCoil, barMagnet);
+            updatePerformanceStats();
+        }
+
+        // 计算感应电流（根据磁铁移动方向调整极性）
+        function calculateInducedCurrent() {
+            const speed = (params.magnetPosition - params.lastMagnetPosition) / 0.016;
+            const distance = Math.abs(0 - params.magnetPosition);
+            const current = speed * 0.5 / (distance + 0.5);
+            
+            // 根据磁铁移动方向调整感应电流极性
+            if (speed < 0) {
+                // 磁铁往-X方向移动：
+                // S极线圈：上线圈感应出S极，下线圈感应出N极
+                params.coil1Current = -current;  // 上线圈电流为负，产生S极
+                params.coil2Current = current;   // 下线圈电流为正，产生N极
+                
+                // N极线圈：上线圈感应出N极，下线圈感应出S极（与S极线圈相反）
+                params.coil3Current = current;   // 上线圈电流为正，产生N极
+                params.coil4Current = -current;  // 下线圈电流为负，产生S极
+            } else {
+                // 磁铁往+X方向移动或静止：
+                // S极线圈：上线圈感应出N极，下线圈感应出S极
+                params.coil1Current = current;   // 上线圈电流为正，产生N极
+                params.coil2Current = -current;  // 下线圈电流为负，产生S极
+                
+                // N极线圈：上线圈感应出S极，下线圈感应出N极（与S极线圈相反）
+                params.coil3Current = -current;  // 上线圈电流为负，产生S极
+                params.coil4Current = current;   // 下线圈电流为正，产生N极
+            }
+            
+            // 限制电流值范围
+            params.coil1Current = Math.max(-2, Math.min(2, params.coil1Current));
+            params.coil2Current = Math.max(-2, Math.min(2, params.coil2Current));
+            params.coil3Current = Math.max(-2, Math.min(2, params.coil3Current));
+            params.coil4Current = Math.max(-2, Math.min(2, params.coil4Current));
+            
+            // 更新UI显示
+            document.getElementById('coil1CurrentValue').textContent = params.coil1Current.toFixed(2);
+            document.getElementById('coil2CurrentValue').textContent = params.coil2Current.toFixed(2);
+            document.getElementById('coil3CurrentValue').textContent = params.coil3Current.toFixed(2);
+            document.getElementById('coil4CurrentValue').textContent = params.coil4Current.toFixed(2);
+            
+            const coil1Indicator = document.getElementById('coil1CurrentIndicator');
+            const coil2Indicator = document.getElementById('coil2CurrentIndicator');
+            const coil3Indicator = document.getElementById('coil3CurrentIndicator');
+            const coil4Indicator = document.getElementById('coil4CurrentIndicator');
+            
+            coil1Indicator.style.backgroundColor = params.coil1Current > 0 ? '#ff3300' : 
+                                                 (params.coil1Current < 0 ? '#00aaff' : '#00ff00');
+            coil2Indicator.style.backgroundColor = params.coil2Current > 0 ? '#ff3300' : 
+                                                 (params.coil2Current < 0 ? '#00aaff' : '#00ff00');
+            
+            // N极上线圈指示器特殊颜色：被感应时变为粉色
+            coil3Indicator.style.backgroundColor = Math.abs(params.coil3Current) > 0.01 ? '#ff00ff' : 
+                                                 (params.coil3Current > 0 ? '#ffaa00' : 
+                                                 (params.coil3Current < 0 ? '#00aaff' : '#00ff00'));
+            
+            coil4Indicator.style.backgroundColor = params.coil4Current > 0 ? '#ffaa00' : 
+                                                 (params.coil4Current < 0 ? '#00aaff' : '#00ff00');
+            
+            // 更新状态文本，反映极性变化
+            if (speed < 0) {
+                // 磁铁往-X方向移动
+                document.getElementById('coil1Status').textContent = 
+                    params.coil1Current < -0.1 ? '反向电流（S极）' : 
+                    (params.coil1Current > 0.1 ? '正向电流' : '静止');
+                
+                document.getElementById('coil2Status').textContent = 
+                    params.coil2Current > 0.1 ? '正向电流（N极）' : 
+                    (params.coil2Current < -0.1 ? '反向电流' : '静止');
+                
+                document.getElementById('coil3Status').textContent = 
+                    params.coil3Current > 0.1 ? '正向电流（N极）' : 
+                    (params.coil3Current < -0.1 ? '反向电流' : '静止');
+                
+                document.getElementById('coil4Status').textContent = 
+                    params.coil4Current < -0.1 ? '反向电流（S极）' : 
+                    (params.coil4Current > 0.1 ? '正向电流' : '静止');
+            } else {
+                // 磁铁往+X方向移动或静止
+                document.getElementById('coil1Status').textContent = 
+                    params.coil1Current > 0.1 ? '正向电流（N极）' : 
+                    (params.coil1Current < -0.1 ? '反向电流' : '静止');
+                
+                document.getElementById('coil2Status').textContent = 
+                    params.coil2Current < -0.1 ? '反向电流（S极）' : 
+                    (params.coil2Current > 0.1 ? '正向电流' : '静止');
+                
+                document.getElementById('coil3Status').textContent = 
+                    params.coil3Current < -0.1 ? '反向电流（S极）' : 
+                    (params.coil3Current > 0.1 ? '正向电流' : '静止');
+                
+                document.getElementById('coil4Status').textContent = 
+                    params.coil4Current > 0.1 ? '正向电流（N极）' : 
+                    (params.coil4Current < -0.1 ? '反向电流' : '静止');
+            }
+        }
+
+        // 坐标轴
+        function createAxes() {
+            axesHelper = new THREE.AxesHelper(2);
+            scene.add(axesHelper);
+            
+            const xLabel = createAxisLabel('X', new THREE.Vector3(2.2,0,0),'#ff0000');
+            const yLabel = createAxisLabel('Y', new THREE.Vector3(0,2.2,0),'#00ff00');
+            const zLabel = createAxisLabel('Z', new THREE.Vector3(0,0,2.2),'#0000ff');
+            scene.add(xLabel, yLabel, zLabel);
+        }
+
+        function createAxisLabel(text, position, color) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 64; canvas.height = 64;
+            context.fillStyle = color;
+            context.font = 'bold 24px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(text,32,32);
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.MeshBasicMaterial({map: texture, transparent:true, alphaTest:0.1});
+            const geometry = new THREE.PlaneGeometry(0.4,0.4);
+            const label = new THREE.Mesh(geometry, material);
+            label.position.copy(position);
+            return label;
+        }
+
+        // 更新性能统计
+        function updatePerformanceStats() {
+            let objectCount = 0;
+            let fieldLineCount = 0;
+            
+            scene.traverse((obj) => {
+                objectCount++;
+                if (obj instanceof THREE.Line) fieldLineCount++;
+            });
+            
+            document.getElementById('objectCount').textContent = objectCount;
+            document.getElementById('fieldLineCount').textContent = fieldLineCount;
+        }
+
+        // 初始化
+        function init() {
+            updateProgress(30);
+            
+            setTimeout(() => {
+                createAxes();
+                updateProgress(60);
+                
+                setTimeout(() => {
+                    updateCoils();
+                    updateProgress(80);
+                    
+                    setTimeout(() => {
+                        createMagneticFieldLines();
+                        createInducedMagneticFieldLines();
+                        updateProgress(100);
+                        
+                        setTimeout(() => {
+                            document.getElementById('loading').style.display = 'none';
+                        }, 500);
+                    }, 100);
+                }, 100);
+            }, 100);
+        }
+
+        // 控制面板
+        document.getElementById('magnetPositionSlider').addEventListener('input',(e)=>{
+            params.lastMagnetPosition = params.magnetPosition;
+            params.magnetPosition = parseFloat(e.target.value);
+            document.getElementById('magnetPositionValue').textContent = params.magnetPosition.toFixed(1);
+            
+            calculateInducedCurrent();
+            updateCoils();
+            
+            params.fieldLinesNeedUpdate = true;
+            
+            if (params.fieldUpdateTimeout) {
+                clearTimeout(params.fieldUpdateTimeout);
+            }
+            
+            params.fieldUpdateTimeout = setTimeout(() => {
+                if (params.fieldLinesNeedUpdate) {
+                    createMagneticFieldLines();
+                    createInducedMagneticFieldLines();
+                    params.fieldLinesNeedUpdate = false;
+                }
+            }, 150);
+        });
+
+        document.getElementById('densitySlider').addEventListener('input',(e)=>{
+            params.density = parseInt(e.target.value);
+            document.getElementById('densityValue').textContent = params.density;
+            
+            if (params.fieldUpdateTimeout) {
+                clearTimeout(params.fieldUpdateTimeout);
+            }
+            
+            params.fieldUpdateTimeout = setTimeout(() => {
+                createMagneticFieldLines();
+            }, 200);
+        });
+
+        document.getElementById('toggleField').addEventListener('click',()=>{
+            params.showField = !params.showField;
+            if(params.showField) scene.add(fieldGroup);
+            else scene.remove(fieldGroup);
+        });
+
+        document.getElementById('toggleInducedField').addEventListener('click',()=>{
+            params.showInducedField = !params.showInducedField;
+            if(params.showInducedField) scene.add(inducedFieldGroup);
+            else scene.remove(inducedFieldGroup);
+        });
+
+        document.getElementById('resetView').addEventListener('click',()=>{
+            controls.reset();
+        });
+
+        document.getElementById('performanceMode').addEventListener('click',()=>{
+            params.performanceMode = !params.performanceMode;
+            const button = document.getElementById('performanceMode');
+            button.textContent = params.performanceMode ? '画质模式' : '性能模式';
+            button.style.background = params.performanceMode ? '#ff9900' : '#4CAF50';
+            
+            updateCoils();
+            createMagneticFieldLines();
+            createInducedMagneticFieldLines();
+        });
+
+        // 切换性能面板显示
+        document.getElementById('togglePerformance').addEventListener('click',()=>{
+            const performancePanel = document.getElementById('performance');
+            performancePanel.style.display = performancePanel.style.display === 'none' ? 'block' : 'none';
+        });
+
+        // 折叠/展开信息面板
+        document.getElementById('toggleInfo').addEventListener('click',()=>{
+            const infoPanel = document.getElementById('info');
+            const toggleButton = document.getElementById('toggleInfo');
+            
+            infoPanel.classList.toggle('collapsed');
+            if (infoPanel.classList.contains('collapsed')) {
+                toggleButton.textContent = '展开说明';
+                params.infoCollapsed = true;
+            } else {
+                toggleButton.textContent = '折叠说明';
+                params.infoCollapsed = false;
+            }
+        });
+
+        // 窗口自适应
+        window.addEventListener('resize',()=>{
+            camera.aspect = window.innerWidth/window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 动画
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            frameCount++;
+            const currentTime = performance.now();
+            if (currentTime - lastTime >= 1000) {
+                fps = Math.round((frameCount * 1000) / (currentTime - lastTime));
+                document.getElementById('fps').textContent = fps;
+                frameCount = 0;
+                lastTime = currentTime;
+            }
+            
+            controls.update();
+            
+            if (Math.abs(params.magnetPosition - params.lastMagnetPosition) < 0.001) {
+                params.coil1Current *= 0.95;
+                params.coil2Current *= 0.95;
+                params.coil3Current *= 0.95;
+                params.coil4Current *= 0.95;
+                
+                if (Math.abs(params.coil1Current) < 0.01) params.coil1Current = 0;
+                if (Math.abs(params.coil2Current) < 0.01) params.coil2Current = 0;
+                if (Math.abs(params.coil3Current) < 0.01) params.coil3Current = 0;
+                if (Math.abs(params.coil4Current) < 0.01) params.coil4Current = 0;
+                
+                document.getElementById('coil1CurrentValue').textContent = params.coil1Current.toFixed(2);
+                document.getElementById('coil2CurrentValue').textContent = params.coil2Current.toFixed(2);
+                document.getElementById('coil3CurrentValue').textContent = params.coil3Current.toFixed(2);
+                document.getElementById('coil4CurrentValue').textContent = params.coil4Current.toFixed(2);
+                
+                if (frameCount % 10 === 0) {
+                    updateCoils();
+                    createInducedMagneticFieldLines();
+                }
+            }
+            
+            params.lastMagnetPosition = params.magnetPosition;
+            
+            renderer.render(scene,camera);
+        }
+
+        // 开始初始化
+        init();
+        animate();
+    </script>
+</body>
+</html>
